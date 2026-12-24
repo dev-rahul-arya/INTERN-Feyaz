@@ -1,2 +1,6 @@
 .env
+.venv/
 __pycache__/
+*.db
+.pytest_cache/
+GitHub_Connector_FastAPI_Requirements.pdf
