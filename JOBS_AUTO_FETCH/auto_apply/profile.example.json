@@ -34,7 +34,11 @@
 
   "consent": true,
 
+  "comment_groq": "Your own Groq API key — set it here, or via POST /config/llm (saved to .env).",
+  "groq_api_key": "",
+
   "credentials": {
+    "groq": { "api_key": "" },
     "tcs": { "username": "", "password": "" },
     "oraclehcm": { "username": "", "password": "" },
     "amazon": { "username": "", "password": "" },

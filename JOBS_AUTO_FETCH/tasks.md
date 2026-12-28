@@ -115,3 +115,11 @@ plus an applicant **profile** and fills the application form in a real browser.
   Verified (stubbed LLM, since no Ollama/Groq in the build env): soft text answered, select snapped
   to a valid option, sensitive questions refused, unsupported → empty. Enable with
   `LLM_BACKEND=ollama` + `ollama pull llama3.2`, or `LLM_BACKEND=groq` + `GROQ_API_KEY`.
+- **Bring-your-own Groq key** (primary path, no LLM server to run): `POST /config/llm`
+  `{"groq_api_key":"gsk_..."}` → saved to `.env` (gitignored), used immediately, masked in all
+  responses; providing a key auto-enables Groq. Key can also come from `profile.json`
+  (`groq_api_key`). Verified: profile-key enables groq, set→.env persist, masking (`…7890`).
+- **API auth guard** (`API_TOKEN`): when set, `/apply`, `/login`, `/config/llm`, `/sessions`,
+  `/profile` require `X-API-Token` or `Authorization: Bearer` (constant-time compare); `/health` +
+  `/sites` stay open; empty = open (dev). Verified: open when unset; 401 on missing/wrong, 200 on
+  correct header (X-API-Token and Bearer). Set it before exposing beyond localhost.

@@ -15,10 +15,11 @@ Docs: http://127.0.0.1:8000/docs
 """
 
 import logging
+import secrets
 from contextlib import asynccontextmanager
 from datetime import datetime
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.base import ApplyEngine, ApplyError
@@ -26,6 +27,8 @@ from app.config import get_settings
 from app.models import (
     ApplyRequest,
     ApplyResponse,
+    LLMConfigRequest,
+    LLMConfigResponse,
     LoginRequest,
     LoginResponse,
     LoginResult,
@@ -72,6 +75,28 @@ async def _error_handler(request, exc: ApplyError):
     return JSONResponse(status_code=exc.status, content={"detail": exc.message})
 
 
+async def require_api_token(
+    request: Request,
+    x_api_token: str | None = Header(None, description="API token (if the server is secured)."),
+    authorization: str | None = Header(None),
+) -> None:
+    """Guard for sensitive endpoints. When API_TOKEN is set, require it via `X-API-Token` or
+    `Authorization: Bearer <token>`; when unset, endpoints are open (local/dev)."""
+    expected = request.app.state.settings.api_token
+    if not expected:
+        return
+    provided = x_api_token
+    if not provided and authorization and authorization.lower().startswith("bearer "):
+        provided = authorization[7:].strip()
+    if not provided or not secrets.compare_digest(provided, expected):
+        raise HTTPException(status_code=401,
+                            detail="Missing/invalid API token (send X-API-Token or Authorization: Bearer).")
+
+
+# Applied to every state-changing / data-revealing route below.
+_auth = [Depends(require_api_token)]
+
+
 @app.get("/", include_in_schema=False)
 async def root():
     return RedirectResponse(url="/docs")
@@ -81,7 +106,7 @@ async def root():
 async def health() -> dict:
     s = app.state.settings
     return {"status": "ok", "allow_real_submit": s.allow_real_submit,
-            "profile_loaded": app.state.profiles.loaded}
+            "auth_enabled": bool(s.api_token), "profile_loaded": app.state.profiles.loaded}
 
 
 @app.get("/sites", tags=["helpers"])
@@ -92,7 +117,7 @@ async def sites() -> dict:
     return {"sites": engine.sites()}
 
 
-@app.get("/profile", tags=["helpers"])
+@app.get("/profile", tags=["helpers"], dependencies=_auth)
 async def profile() -> dict:
     """The applicant profile currently loaded (from profile.json), with credentials redacted."""
     store: ProfileStore = app.state.profiles
@@ -102,14 +127,31 @@ async def profile() -> dict:
     return {"loaded": store.loaded, "profile": data}
 
 
-@app.get("/sessions", tags=["session"])
+@app.get("/config/llm", response_model=LLMConfigResponse, tags=["config"], dependencies=_auth)
+async def get_llm_config() -> LLMConfigResponse:
+    """Current LLM answerer config (Groq key shown masked)."""
+    engine: ApplyEngine = app.state.engine
+    return LLMConfigResponse(**engine.llm_status())
+
+
+@app.post("/config/llm", response_model=LLMConfigResponse, tags=["config"], dependencies=_auth)
+async def set_llm_config(body: LLMConfigRequest) -> LLMConfigResponse:
+    """Add your own Groq API key (and optionally model/backend). It is persisted to `.env`
+    (gitignored) and used immediately — no restart. The key is never echoed back in full."""
+    engine: ApplyEngine = app.state.engine
+    status = engine.set_llm_config(groq_api_key=body.groq_api_key,
+                                   groq_model=body.groq_model, backend=body.backend)
+    return LLMConfigResponse(**status)
+
+
+@app.get("/sessions", tags=["session"], dependencies=_auth)
 async def sessions() -> dict:
     """Which sites currently have a saved login session (reused automatically on /apply)."""
     engine: ApplyEngine = app.state.engine
     return {"sessions": engine.sessions()}
 
 
-@app.post("/login", response_model=LoginResponse, tags=["session"])
+@app.post("/login", response_model=LoginResponse, tags=["session"], dependencies=_auth)
 async def login(body: LoginRequest) -> LoginResponse:
     """Log in to a site ONCE and save the session (cookies + tokens) to `sessions/<site>.json`;
     later `/apply` runs load it automatically so they're already authenticated. Uses
@@ -123,7 +165,7 @@ async def login(body: LoginRequest) -> LoginResponse:
                          result=LoginResult(site=body.site, **data))
 
 
-@app.post("/apply", response_model=ApplyResponse, tags=["apply"])
+@app.post("/apply", response_model=ApplyResponse, tags=["apply"], dependencies=_auth)
 async def apply(body: ApplyRequest) -> ApplyResponse:
     """Fill one application form. By default (`submission_status` false/omitted) the form is filled
     to the end and the Submit button is located but NOT clicked — a screenshot of the completed

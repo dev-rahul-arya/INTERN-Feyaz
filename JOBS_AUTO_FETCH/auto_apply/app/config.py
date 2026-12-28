@@ -49,6 +49,13 @@ class Settings(BaseSettings):
     llm_timeout_s: float = Field(30, gt=0)
     # Optional plain-text résumé for grounding (else derived from profile.resume_path if .txt/.pdf).
     resume_text_path: str = ""
+    # Where POST /config/llm persists the submitted Groq key (so it survives a restart).
+    env_file_path: str = ".env"
+
+    # --- API auth ---
+    # If set, protected endpoints (apply/login/config/sessions/profile) require this token via
+    # the `X-API-Token` header or `Authorization: Bearer <token>`. Empty = open (local/dev).
+    api_token: str = ""
 
     # --- Safety ---
     # Hard ceiling. Even if a profile/request asks to submit, real submission is only ever
@@ -74,3 +81,10 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def mask_secret(value: str) -> str:
+    """Show only the last 4 chars of a secret, e.g. '…a1b2'. Empty stays empty."""
+    if not value:
+        return ""
+    return "…" + value[-4:] if len(value) > 4 else "…"

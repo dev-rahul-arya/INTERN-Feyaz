@@ -282,13 +282,55 @@ class ApplyEngine:
         finally:
             await browser.close()
 
+    def _groq_key_for(self, profile: dict[str, Any]) -> str:
+        """Resolve the Groq key: per-request profile override > credentials.groq > settings/.env."""
+        creds = (profile.get("credentials") or {}).get("groq") or {}
+        return (profile.get("groq_api_key") or creds.get("api_key") or self._s.groq_api_key or "")
+
     def _build_answerer(self, profile: dict[str, Any]) -> Answerer:
         s = self._s
-        resume_text = load_resume_text(profile, s.resume_text_path) if s.llm_backend != "off" else ""
+        groq_key = self._groq_key_for(profile)
+        backend = s.llm_backend
+        # Providing a Groq key is itself the enable switch (default config ships with backend=off).
+        if backend == "off" and groq_key:
+            backend = "groq"
+        resume_text = load_resume_text(profile, s.resume_text_path) if backend != "off" else ""
         return Answerer(
-            s.llm_backend, ollama_url=s.ollama_url, ollama_model=s.ollama_model,
-            groq_api_key=s.groq_api_key, groq_model=s.groq_model,
+            backend, ollama_url=s.ollama_url, ollama_model=s.ollama_model,
+            groq_api_key=groq_key, groq_model=s.groq_model,
             resume_text=resume_text, timeout_s=s.llm_timeout_s)
+
+    # ---- runtime LLM configuration (set/persist the Groq key via the API) ---------------------
+
+    def llm_status(self) -> dict:
+        from app.config import mask_secret
+        s = self._s
+        key = s.groq_api_key
+        backend = s.llm_backend if s.llm_backend != "off" or not key else "groq"
+        return {"backend": backend, "groq_model": s.groq_model,
+                "groq_key_set": bool(key), "groq_key_hint": mask_secret(key),
+                "ollama_url": s.ollama_url, "ollama_model": s.ollama_model}
+
+    def set_llm_config(self, *, groq_api_key: str | None = None, groq_model: str | None = None,
+                       backend: str | None = None) -> dict:
+        """Update the running LLM config and persist it to .env. Returns the masked status."""
+        from app.envfile import upsert_env
+        updates: dict[str, str] = {}
+        if groq_api_key is not None:
+            self._s.groq_api_key = groq_api_key
+            updates["GROQ_API_KEY"] = groq_api_key
+            if self._s.llm_backend == "off" and groq_api_key:
+                self._s.llm_backend = "groq"
+                updates["LLM_BACKEND"] = "groq"
+        if groq_model:
+            self._s.groq_model = groq_model
+            updates["GROQ_MODEL"] = groq_model
+        if backend:
+            self._s.llm_backend = backend  # type: ignore[assignment]
+            updates["LLM_BACKEND"] = backend
+        if updates:
+            upsert_env(self._s.env_file_path, updates)
+        return self.llm_status()
 
     async def _pick_form_frame(self, page: Page) -> Page | Frame:
         """Choose the frame with the most fillable inputs (handles iframe-embedded forms)."""

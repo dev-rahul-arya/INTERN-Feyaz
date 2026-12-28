@@ -36,6 +36,14 @@ uvicorn app.main:app --reload --loop asyncio   # asyncio loop REQUIRED for Playw
 # Swagger UI: http://127.0.0.1:8000/docs
 ```
 
+## API auth
+
+Set **`API_TOKEN`** to protect the sensitive endpoints — `/apply`, `/login`, `/config/llm`,
+`/sessions`, `/profile`. Callers then send `X-API-Token: <token>` or
+`Authorization: Bearer <token>`; missing/wrong → `401` (constant-time compare). `/health` and
+`/sites` stay open. When `API_TOKEN` is empty the API is open (local/dev). Always set it before
+exposing the service beyond localhost — especially because `/config/llm` writes the Groq key.
+
 ## Login sessions (log in once, reuse the token/session)
 
 Account-gated portals don't need a fresh login per application. Call **`POST /login` once** — it
@@ -61,9 +69,13 @@ Real forms ask custom screening questions that aren't in `profile.json` ("How ar
 your role?", "Why this company?"). When enabled, the filler asks a **free Llama model**, grounded on
 the candidate's **résumé + profile**, for a concise answer to those *soft* questions.
 
-- **Pluggable backend** (`LLM_BACKEND`): `ollama` (local, private — nothing leaves the machine;
-  run `ollama pull llama3.2`), `groq` (cloud free tier — needs `GROQ_API_KEY`, résumé is sent to
-  Groq), `auto` (groq if a key is set, else ollama), or `off` (default).
+- **Bring your own Groq key** (primary path): send it to **`POST /config/llm`**
+  (`{"groq_api_key": "gsk_..."}`) or put it in `profile.json` (`groq_api_key`) / `.env`
+  (`GROQ_API_KEY`). It is saved to `.env` (gitignored), used immediately (no restart), and
+  **providing a key is itself the enable switch**. `GET /config/llm` shows the config with the key
+  masked. No Ollama/LLM server to run — Groq is a hosted API.
+- **Pluggable backend** (`LLM_BACKEND`): `groq` (default path, bring your own key), `ollama`
+  (optional local, if you happen to run one), `auto`, or `off`.
 - **Safety (hard-coded):** it **never** answers eligibility / legal / EEO / compensation questions
   (work authorization, visa, citizenship, gender, veteran, disability, salary) — those stay with
   `profile.json` or you. For `<select>` questions it must pick one of the real options or decline;
@@ -74,9 +86,10 @@ the candidate's **résumé + profile**, for a concise answer to those *soft* que
 
 ## Endpoints
 
-- `GET  /health` — status + whether real submit is enabled + whether a profile is loaded.
+- `GET  /health` — status, real-submit flag, `auth_enabled`, profile-loaded (open, for health checks).
 - `GET  /sites` — portals supported; `login_required`/`experimental` flag the account-gated ones.
 - `GET  /profile` — the loaded profile (credentials redacted).
+- `GET/POST /config/llm` — view / set the LLM config (add your own Groq key; masked in responses).
 - `GET  /sessions` — which sites have a saved login session.
 - `POST /login` — sign in once and save the session for reuse (see above).
 - `POST /apply` — fill one form. Body:
@@ -109,6 +122,30 @@ Create your own candidate accounts on the target portals, put them in `profile.j
 `credentials.<site>`, and run with `submission_status: false` first. The response + screenshot show
 whether the real form filled correctly and the site accepted the input. Only set
 `ALLOW_REAL_SUBMIT=true` **and** `submission_status: true` when you intend to actually submit.
+
+## Architecture (built to grow)
+
+Layered so each concern stays isolated as form-filling gets more complex:
+
+```
+app/
+  main.py        FastAPI routes only (thin; delegates to the engine)
+  config.py      Settings (pydantic-settings; env/.env), secret masking
+  envfile.py     atomic .env upsert (persist the Groq key)
+  models.py      request/response schemas (pydantic) — the API contract
+  profile.py     applicant profile load + per-request merge
+  base.py        ApplyEngine: browser lifecycle, sessions, the apply flow
+  filler.py      pure form logic: scan DOM → match fields → fill (no I/O)
+  answerer.py    LLM abstraction (Groq/Ollama) + safety gate (soft Qs only)
+  storage.py     dev JSON dumps
+  sites/         one adapter per portal (login/apply-button/submit wording)
+  registry.py    the adapter registry (add a site = one file + one line)
+```
+
+Principles: one shared headless browser, per-request contexts serialised behind a lock;
+secrets only in `.env`/`sessions/` (gitignored) and masked in responses; real submit double-gated
+(`submission_status` **and** `ALLOW_REAL_SUBMIT`); adding a site or an LLM backend is additive, not
+a rewrite.
 
 ## Adding a site
 

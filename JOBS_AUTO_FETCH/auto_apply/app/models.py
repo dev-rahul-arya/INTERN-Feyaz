@@ -36,6 +36,28 @@ class ApplyRequest(BaseModel):
     )
 
 
+class LLMConfigRequest(BaseModel):
+    """Set / update the LLM backend. 'Add your own Groq API key' — it is stored in .env and used
+    immediately. Sent to POST /config/llm."""
+
+    groq_api_key: str | None = Field(
+        None, examples=["gsk_..."],
+        description="Your Groq API key. Persisted to .env (gitignored) and used right away; "
+                    "providing it enables the LLM answerer.")
+    groq_model: str | None = Field(None, examples=["llama-3.3-70b-versatile"])
+    backend: Literal["off", "auto", "ollama", "groq"] | None = Field(
+        None, description="Force a backend. Usually unnecessary — a key enables Groq on its own.")
+
+
+class LLMConfigResponse(BaseModel):
+    backend: str
+    groq_model: str
+    groq_key_set: bool = Field(description="Whether a Groq key is configured.")
+    groq_key_hint: str = Field(description="Masked key (last 4 chars only).")
+    ollama_url: str
+    ollama_model: str
+
+
 class LoginRequest(BaseModel):
     """Establish and SAVE a login session for a site, so later /apply runs are already authenticated.
     Sent to POST /login."""
