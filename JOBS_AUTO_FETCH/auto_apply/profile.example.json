@@ -1,0 +1,44 @@
+{
+  "submission_status": false,
+
+  "first_name": "Test",
+  "last_name": "Candidate",
+  "full_name": "Test Candidate",
+  "email": "test.candidate@example.com",
+  "phone": "+91 90000 00000",
+
+  "address": "1 MG Road",
+  "city": "Bengaluru",
+  "state": "Karnataka",
+  "country": "India",
+  "postal_code": "560001",
+
+  "linkedin": "https://www.linkedin.com/in/test-candidate",
+  "github": "https://github.com/test-candidate",
+  "portfolio": "https://test-candidate.example.com",
+
+  "current_company": "Example Corp",
+  "current_title": "Software Engineer",
+  "experience_years": "3",
+  "notice_period": "30 days",
+  "expected_salary": "",
+  "current_salary": "",
+  "how_did_you_hear": "Company website",
+
+  "cover_letter": "Please find my application for this role. I am excited to contribute and learn.",
+
+  "resume_path": "/absolute/path/to/your/resume.pdf",
+  "cover_letter_path": "",
+
+  "consent": true,
+
+  "credentials": {
+    "tcs": { "username": "", "password": "" },
+    "oraclehcm": { "username": "", "password": "" },
+    "amazon": { "username": "", "password": "" },
+    "accenture": { "username": "", "password": "" },
+    "cognizant": { "username": "", "password": "" },
+    "sap": { "username": "", "password": "" },
+    "servicenow": { "username": "", "password": "" }
+  }
+}

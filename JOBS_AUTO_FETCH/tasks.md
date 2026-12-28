@@ -77,3 +77,34 @@ Public REST `recruitingCEJobRequisitions`. host / site discovered per company:
 Adding a Playwright site: drop an adapter in `playwright_jobs/app/sites/<name>.py` (intercept or
 DOM strategy) and register it in `playwright_jobs/app/registry.py`. The blocked sites above will
 likely work once run under a headful or stealth-configured browser.
+
+---
+
+## 4. Auto-apply / form-fill  → `auto_apply/`
+A separate FastAPI + Playwright service that takes a job's **apply_url** (from the scrapers above)
+plus an applicant **profile** and fills the application form in a real browser.
+
+- **`submission_status`** field (in `profile.json` and overridable per `/apply` request):
+  - ✅ `false` *(default)* — fills the form to the very end, then STOPS; the Submit button is
+    located but NEVER clicked. Saves a screenshot of the completed form to `output/`.
+  - `true` — also clicks Submit, but ONLY when the server runs with `ALLOW_REAL_SUBMIT=true`
+    (two-key safety so nothing is submitted by accident).
+- Applicant data lives in `profile.json` (copy `profile.example.json`); any field — including
+  `submission_status` and per-site `credentials` — can be overridden in the POST body
+  (precedence: request override > profile.json > default).
+- Generic field matcher (label/name/placeholder → profile key) covers name/email/phone/address/
+  resume upload/consent/cover-letter across standard hosted forms. Per-site adapters in
+  `auto_apply/app/sites/`:
+  - ✅ no login needed for step 1 (best fill-only targets): `smartrecruiters` (6 companies),
+    `atlassian`, `zerodha`, `generic` (any apply_url).
+  - 🧭 account/SSO-gated (set `credentials.<site>`; flagged experimental — registration/captcha
+    may block unattended login): `tcs`, `oraclehcm`, `amazon`, `accenture`, `cognizant`, `sap`,
+    `servicenow`.
+- Testing with real logins: create your own candidate accounts, put them under
+  `credentials.<site>` in `profile.json`, run with `submission_status:false` first and check the
+  response + screenshot before ever enabling real submit.
+- **Login sessions** (`POST /login`): sign in to an account-gated site ONCE; the session (cookies +
+  tokens) is saved to `sessions/<site>.json` and auto-loaded by every later `/apply`
+  (`used_saved_session:true`) — no re-login per request. For captcha/OTP use `headful:true` +
+  `manual_wait_s`. `sessions/` is gitignored (auth cookies). Verified: session save → reuse
+  round-trip works (cookie captured on /login, reloaded on /apply).
