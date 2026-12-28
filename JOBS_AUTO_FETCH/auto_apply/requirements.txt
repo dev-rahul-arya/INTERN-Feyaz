@@ -2,4 +2,7 @@ fastapi==0.162.0
 uvicorn==0.54.0
 pydantic==2.14.2
 pydantic-settings==2.16.2
+httpx==0.28.1
 playwright==1.64.1
+# Optional: only needed if you point the LLM answerer at a PDF résumé (else use a .txt résumé).
+# pypdf==5.1.0

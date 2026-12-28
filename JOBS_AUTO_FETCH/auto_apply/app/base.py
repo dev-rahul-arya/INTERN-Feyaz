@@ -28,6 +28,7 @@ from playwright.async_api import (
     async_playwright,
 )
 
+from app.answerer import Answerer, load_resume_text
 from app.config import Settings
 from app.filler import SUBMIT_HINTS, fill_form
 from app.models import ApplyRequest, ApplyResult
@@ -281,6 +282,14 @@ class ApplyEngine:
         finally:
             await browser.close()
 
+    def _build_answerer(self, profile: dict[str, Any]) -> Answerer:
+        s = self._s
+        resume_text = load_resume_text(profile, s.resume_text_path) if s.llm_backend != "off" else ""
+        return Answerer(
+            s.llm_backend, ollama_url=s.ollama_url, ollama_model=s.ollama_model,
+            groq_api_key=s.groq_api_key, groq_model=s.groq_model,
+            resume_text=resume_text, timeout_s=s.llm_timeout_s)
+
     async def _pick_form_frame(self, page: Page) -> Page | Frame:
         """Choose the frame with the most fillable inputs (handles iframe-embedded forms)."""
         best: Page | Frame = page
@@ -332,7 +341,10 @@ class ApplyEngine:
                     notes.append(f"reveal_form() failed: {str(exc)[:100]}")
 
                 frame = await self._pick_form_frame(page)
-                report = await fill_form(frame, profile)
+                answerer = self._build_answerer(profile)
+                if answerer.enabled:
+                    notes.append(f"LLM answerer on ({answerer.label}) for unmapped soft questions")
+                report = await fill_form(frame, profile, answerer=answerer)
 
                 result.filled = report["filled"]
                 result.skipped = report["skipped"]

@@ -39,6 +39,17 @@ class Settings(BaseSettings):
     sessions_dir: Path = Path("sessions")
     use_saved_session: bool = True
 
+    # --- LLM answerer for custom screening questions not in profile.json (optional) ---
+    # off (default) = never call an LLM. auto = groq if GROQ_API_KEY set, else ollama.
+    llm_backend: Literal["off", "auto", "ollama", "groq"] = "off"
+    ollama_url: str = "http://127.0.0.1:11434"
+    ollama_model: str = "llama3.2"
+    groq_api_key: str = ""
+    groq_model: str = "llama-3.3-70b-versatile"
+    llm_timeout_s: float = Field(30, gt=0)
+    # Optional plain-text résumé for grounding (else derived from profile.resume_path if .txt/.pdf).
+    resume_text_path: str = ""
+
     # --- Safety ---
     # Hard ceiling. Even if a profile/request asks to submit, real submission is only ever
     # performed when BOTH this is True AND the effective submission_status is True. Keeping this

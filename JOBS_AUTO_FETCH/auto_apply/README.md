@@ -55,6 +55,23 @@ POST /login
 - `GET /sessions` shows which sites have a saved session and when. `sessions/` is gitignored
   (it holds auth cookies).
 
+## LLM answerer for custom questions (optional, off by default)
+
+Real forms ask custom screening questions that aren't in `profile.json` ("How are you using AI in
+your role?", "Why this company?"). When enabled, the filler asks a **free Llama model**, grounded on
+the candidate's **résumé + profile**, for a concise answer to those *soft* questions.
+
+- **Pluggable backend** (`LLM_BACKEND`): `ollama` (local, private — nothing leaves the machine;
+  run `ollama pull llama3.2`), `groq` (cloud free tier — needs `GROQ_API_KEY`, résumé is sent to
+  Groq), `auto` (groq if a key is set, else ollama), or `off` (default).
+- **Safety (hard-coded):** it **never** answers eligibility / legal / EEO / compensation questions
+  (work authorization, visa, citizenship, gender, veteran, disability, salary) — those stay with
+  `profile.json` or you. For `<select>` questions it must pick one of the real options or decline;
+  it never fabricates. And it still **never submits** — `submission_status` gates that.
+- **Résumé source:** `profile.resume_text` (inline), `RESUME_TEXT_PATH`, or `profile.resume_path`
+  (`.txt`/`.md` read directly; `.pdf` needs the optional `pypdf`). LLM-filled fields show
+  `profile_key: "llm:<model>"` in the result so you can see exactly what it answered.
+
 ## Endpoints
 
 - `GET  /health` — status + whether real submit is enabled + whether a profile is loaded.

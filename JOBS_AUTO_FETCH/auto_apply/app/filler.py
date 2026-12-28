@@ -150,9 +150,13 @@ def _coerce(value: Any) -> str:
     return str(value)
 
 
-async def fill_form(frame: Page | Frame, profile: dict[str, Any]) -> dict[str, Any]:
+async def fill_form(frame: Page | Frame, profile: dict[str, Any], answerer: Any = None) -> dict[str, Any]:
     """Fill every matchable field in `frame` from `profile`. Returns a report dict with
-    filled/skipped/missing_required and whether a submit button exists. Does NOT submit."""
+    filled/skipped/missing_required and whether a submit button exists. Does NOT submit.
+
+    `answerer` (optional): an app.answerer.Answerer. For fields with no profile value, it is asked
+    for a résumé-grounded answer — but only for soft text/select questions (it declines eligibility
+    / EEO / compensation questions itself). Still never submits; submission_status gates that."""
     fields = await frame.evaluate(_SCAN_JS)
     filled: list[FilledField] = []
     skipped: list[SkippedField] = []
@@ -207,6 +211,26 @@ async def fill_form(frame: Page | Frame, profile: dict[str, Any]) -> dict[str, A
                     value = parts[0] if key == "first_name" else " ".join(parts[1:]) or parts[-1]
 
             if key is None or value in (None, ""):
+                # No profile value — try the LLM answerer for soft custom questions (it declines
+                # sensitive ones itself). Only for free-text and single-select fields.
+                llm_ok = tag == "textarea" or tag == "select" or (tag == "input" and ftype == "text")
+                llm_val = None
+                if answerer is not None and getattr(answerer, "enabled", False) and llm_ok:
+                    opts = f.get("options") if tag == "select" else None
+                    llm_val = await answerer.answer(sig, opts, "select" if tag == "select" else "text",
+                                                    profile)
+                if llm_val:
+                    pk = f"llm:{answerer.label}"
+                    if tag == "select":
+                        await loc.select_option(label=llm_val)
+                        filled.append(FilledField(selector_hint=hint, profile_key=pk,
+                                                  kind="select", value=str(llm_val)))
+                    else:
+                        await loc.fill(str(llm_val))
+                        filled.append(FilledField(selector_hint=hint, profile_key=pk,
+                                                  kind="textarea" if tag == "textarea" else "text",
+                                                  value=str(llm_val)[:200]))
+                    continue
                 if f["required"]:
                     missing_required.append(f"{key or 'unknown'} :: {hint}")
                 else:

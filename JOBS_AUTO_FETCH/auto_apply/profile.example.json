@@ -29,6 +29,8 @@
 
   "resume_path": "/absolute/path/to/your/resume.pdf",
   "cover_letter_path": "",
+  "resume_text": "",
+  "resume_text_path": "",
 
   "consent": true,
 

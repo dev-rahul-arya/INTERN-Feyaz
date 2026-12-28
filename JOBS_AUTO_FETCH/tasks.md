@@ -108,3 +108,10 @@ plus an applicant **profile** and fills the application form in a real browser.
   (`used_saved_session:true`) — no re-login per request. For captcha/OTP use `headful:true` +
   `manual_wait_s`. `sessions/` is gitignored (auth cookies). Verified: session save → reuse
   round-trip works (cookie captured on /login, reloaded on /apply).
+- **LLM answerer** (`LLM_BACKEND`, off by default): for custom screening questions not in
+  profile.json, asks a free Llama model (ollama local / groq cloud, pluggable) grounded on the
+  candidate's résumé + profile. Soft questions only — NEVER answers eligibility/EEO/salary; snaps
+  `<select>` answers to a real option; never fabricates; still gated by `submission_status`.
+  Verified (stubbed LLM, since no Ollama/Groq in the build env): soft text answered, select snapped
+  to a valid option, sensitive questions refused, unsupported → empty. Enable with
+  `LLM_BACKEND=ollama` + `ollama pull llama3.2`, or `LLM_BACKEND=groq` + `GROQ_API_KEY`.
