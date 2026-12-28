@@ -34,6 +34,8 @@ htmlcov/
 output/
 output_responses/
 
+# Archives (scraper bundles)
+*.zip
 # Editors & OS
 .vscode/
 .idea/
